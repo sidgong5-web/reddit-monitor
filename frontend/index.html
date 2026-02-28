@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reddit关键词监控工具</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🔍 Reddit关键词监控工具</h1>
+            <div class="status-bar">
+                <span class="status-item">
+                    <span class="status-label">Reddit连接:</span>
+                    <span id="reddit-status" class="status-value">未连接</span>
+                </span>
+                <span class="status-item">
+                    <span class="status-label">监控状态:</span>
+                    <span id="monitor-status" class="status-value">已停止</span>
+                </span>
+                <span class="status-item">
+                    <span class="status-label">邮件通知:</span>
+                    <span id="email-status" class="status-value">未启用</span>
+                </span>
+            </div>
+        </header>
+
+        <div class="tabs">
+            <button class="tab-btn active" data-tab="config">配置</button>
+            <button class="tab-btn" data-tab="monitor">监控</button>
+            <button class="tab-btn" data-tab="results">结果</button>
+            <button class="tab-btn" data-tab="analysis">VOC分析</button>
+            <button class="tab-btn" data-tab="settings">设置</button>
+        </div>
+
+        <!-- 配置标签页 -->
+        <div id="config-tab" class="tab-content active">
+            <div class="card">
+                <h2>Reddit API配置</h2>
+                <p class="help-text">
+                    如果你还没有Reddit API凭证，请访问
+                    <a href="https://www.reddit.com/prefs/apps" target="_blank">https://www.reddit.com/prefs/apps</a>
+                    创建一个应用。选择"script"类型，redirect uri填写 http://localhost:8080
+                </p>
+                <div class="form-group">
+                    <label>Client ID:</label>
+                    <input type="text" id="client-id" placeholder="你的Reddit Client ID">
+                </div>
+                <div class="form-group">
+                    <label>Client Secret:</label>
+                    <input type="password" id="client-secret" placeholder="你的Reddit Client Secret">
+                </div>
+                <button class="btn btn-primary" onclick="initReddit()">连接Reddit API</button>
+                <p class="help-text small">
+                    没有API凭证？可以留空使用只读模式（功能受限）
+                </p>
+            </div>
+
+            <div class="card">
+                <h2>监控关键词</h2>
+                <div class="form-group">
+                    <label>关键词列表（每行一个）:</label>
+                    <textarea id="keywords" rows="5" placeholder="例如：&#10;Python&#10;机器学习&#10;Web开发"></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label>监控的Subreddits（可选，留空为全站监控）:</label>
+                    <textarea id="subreddits" rows="3" placeholder="例如：&#10;Python&#10;learnprogramming&#10;webdev"></textarea>
+                </div>
+
+                <div class="form-group checkbox-group">
+                    <label>
+                        <input type="checkbox" id="search-posts" checked>
+                        监控帖子
+                    </label>
+                    <label>
+                        <input type="checkbox" id="search-comments" checked>
+                        监控评论
+                    </label>
+                </div>
+
+                <div class="form-group">
+                    <label>检查间隔（秒）:</label>
+                    <input type="number" id="check-interval" value="60" min="30" max="3600">
+                </div>
+
+                <button class="btn btn-success" onclick="saveConfig()">保存配置</button>
+            </div>
+        </div>
+
+        <!-- 监控标签页 -->
+        <div id="monitor-tab" class="tab-content">
+            <div class="card">
+                <h2>监控控制</h2>
+                <div class="control-buttons">
+                    <button class="btn btn-success btn-lg" onclick="startMonitoring()">
+                        ▶ 启动监控
+                    </button>
+                    <button class="btn btn-danger btn-lg" onclick="stopMonitoring()">
+                        ⏹ 停止监控
+                    </button>
+                    <button class="btn btn-primary btn-lg" onclick="manualSearch()">
+                        🔍 立即搜索
+                    </button>
+                </div>
+                <div id="monitor-info" class="info-box"></div>
+            </div>
+
+            <div class="card">
+                <h2>最新发现</h2>
+                <div id="latest-results" class="results-container">
+                    <p class="empty-state">暂无结果，请先启动监控或执行搜索</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- 结果标签页 -->
+        <div id="results-tab" class="tab-content">
+            <div class="card">
+                <div class="card-header">
+                    <h2>历史记录</h2>
+                    <button class="btn btn-secondary" onclick="refreshResults()">刷新</button>
+                    <button class="btn btn-danger" onclick="clearResults()">清空记录</button>
+                </div>
+                <div class="filter-group">
+                    <input type="text" id="filter-keyword" placeholder="筛选关键词...">
+                    <select id="filter-type">
+                        <option value="">全部类型</option>
+                        <option value="post">帖子</option>
+                        <option value="comment">评论</option>
+                    </select>
+                </div>
+                <div id="all-results" class="results-container">
+                    <p class="empty-state">暂无历史记录</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- VOC分析标签页 -->
+        <div id="analysis-tab" class="tab-content">
+            <div class="card">
+                <div class="card-header">
+                    <h2>VOC分析</h2>
+                    <div>
+                        <button class="btn btn-primary" onclick="performAnalysis()">开始分析</button>
+                        <button class="btn btn-success" onclick="exportReport()" style="margin-left: 10px;">📥 导出HTML报告</button>
+                    </div>
+                </div>
+                <p class="help-text">对搜索结果进行Voice of Customer（VOC）分析，包括情感分析、关键词提取、趋势分析等。导出的HTML报告可以分享给他人查看。</p>
+
+                <div id="analysis-loading" style="display: none; text-align: center; padding: 40px;">
+                    <p>正在分析中，请稍候...</p>
+                </div>
+
+                <div id="analysis-results" style="display: none;">
+                    <!-- 概览 -->
+                    <div class="analysis-section">
+                        <h3>📊 数据概览</h3>
+                        <div class="stats-grid">
+                            <div class="stat-card">
+                                <div class="stat-value" id="total-items">0</div>
+                                <div class="stat-label">总数据量</div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-value" id="avg-score">0</div>
+                                <div class="stat-label">平均得分</div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-value" id="avg-comments">0</div>
+                                <div class="stat-label">平均评论数</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 情感分析 -->
+                    <div class="analysis-section">
+                        <h3>😊 情感分析</h3>
+                        <div class="sentiment-bars">
+                            <div class="sentiment-item">
+                                <span class="sentiment-label positive">正面</span>
+                                <div class="sentiment-bar">
+                                    <div class="sentiment-fill positive" id="positive-bar"></div>
+                                </div>
+                                <span class="sentiment-percent" id="positive-percent">0%</span>
+                            </div>
+                            <div class="sentiment-item">
+                                <span class="sentiment-label neutral">中性</span>
+                                <div class="sentiment-bar">
+                                    <div class="sentiment-fill neutral" id="neutral-bar"></div>
+                                </div>
+                                <span class="sentiment-percent" id="neutral-percent">0%</span>
+                            </div>
+                            <div class="sentiment-item">
+                                <span class="sentiment-label negative">负面</span>
+                                <div class="sentiment-bar">
+                                    <div class="sentiment-fill negative" id="negative-bar"></div>
+                                </div>
+                                <span class="sentiment-percent" id="negative-percent">0%</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 关键词 -->
+                    <div class="analysis-section">
+                        <h3>🔤 Top 10 关键词</h3>
+                        <div id="keywords-container" class="keywords-grid"></div>
+                    </div>
+
+                    <!-- 主题分类 -->
+                    <div class="analysis-section">
+                        <h3>🏷️ 主题分类</h3>
+                        <div id="topics-container" class="topics-grid"></div>
+                    </div>
+
+                    <!-- Top Subreddits -->
+                    <div class="analysis-section">
+                        <h3>📍 Top Subreddits</h3>
+                        <div id="subreddits-container" class="list-container"></div>
+                    </div>
+
+                    <!-- 词云 -->
+                    <div class="analysis-section">
+                        <h3>☁️ 词云</h3>
+                        <div id="wordcloud-container" class="wordcloud-box"></div>
+                    </div>
+
+                    <!-- 讨论主题 -->
+                    <div class="analysis-section">
+                        <h3>💬 大家在讨论什么</h3>
+                        <p class="help-text">基于高频词组分析，展示主要讨论的话题</p>
+                        <div id="themes-container" class="themes-list"></div>
+                    </div>
+
+                    <!-- 关键词对比 -->
+                    <div class="analysis-section">
+                        <h3>⚖️ 关键词对比分析</h3>
+                        <div id="keyword-comparison-container"></div>
+                    </div>
+
+                    <!-- 内容详情 -->
+                    <div class="analysis-section">
+                        <h3>📄 热门内容</h3>
+                        <p class="help-text">Top 10 高得分帖子/评论</p>
+                        <div id="content-samples-container" class="content-samples"></div>
+                    </div>
+                </div>
+
+                <div id="analysis-empty" class="empty-state">
+                    暂无分析数据，请先进行搜索或启动监控
+                </div>
+            </div>
+        </div>
+
+        <!-- 设置标签页 -->
+        <div id="settings-tab" class="tab-content">
+            <div class="card">
+                <h2>邮件通知设置</h2>
+                <p class="help-text">配置邮件通知，在发现新结果时自动发送邮件</p>
+
+                <div class="form-group">
+                    <label>
+                        <input type="checkbox" id="email-enabled">
+                        启用邮件通知
+                    </label>
+                </div>
+
+                <div class="form-group">
+                    <label>SMTP服务器:</label>
+                    <input type="text" id="smtp-server" placeholder="例如: smtp.gmail.com" value="smtp.gmail.com">
+                </div>
+
+                <div class="form-group">
+                    <label>SMTP端口:</label>
+                    <input type="number" id="smtp-port" value="587">
+                </div>
+
+                <div class="form-group">
+                    <label>发件邮箱:</label>
+                    <input type="email" id="smtp-username" placeholder="your_email@gmail.com">
+                </div>
+
+                <div class="form-group">
+                    <label>邮箱密码/应用专用密码:</label>
+                    <input type="password" id="smtp-password" placeholder="你的邮箱密码">
+                    <p class="help-text small">
+                        Gmail用户需要使用应用专用密码，不是登录密码
+                        <a href="https://support.google.com/accounts/answer/185833" target="_blank">查看如何获取</a>
+                    </p>
+                </div>
+
+                <div class="form-group">
+                    <label>接收邮箱:</label>
+                    <input type="email" id="email-to" placeholder="recipient@example.com">
+                </div>
+
+                <button class="btn btn-primary" onclick="saveEmailSettings()">保存邮件设置</button>
+                <p class="help-text">注意：邮件设置需要在.env文件中配置，重启服务器后生效</p>
+            </div>
+
+            <div class="card">
+                <h2>关于</h2>
+                <p><strong>Reddit关键词监控工具 v1.0</strong></p>
+                <p>功能特性：</p>
+                <ul>
+                    <li>支持全站或特定subreddit监控</li>
+                    <li>支持帖子和评论监控</li>
+                    <li>自动定时检查</li>
+                    <li>邮件通知</li>
+                    <li>历史记录保存</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast" class="toast"></div>
+
+    <script src="app.js"></script>
+</body>
+</html>
